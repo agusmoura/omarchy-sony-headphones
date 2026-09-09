@@ -316,6 +316,11 @@ function ncButtonLabel(value) {
   return labels[value] || "Unknown"
 }
 
+function dseeTypeLabel(value) {
+  var labels = { standard: "", hx: "HX", hx_ai: "Extreme", ultimate: "Ultimate" }
+  return labels[value] || ""
+}
+
 function isCustomPreset(preset) {
   return preset === "custom" || /^user_\d$/.test(String(preset))
 }

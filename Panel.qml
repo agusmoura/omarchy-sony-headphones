@@ -7,6 +7,13 @@ import qs.Commons
 import qs.Ui
 import "Model.js" as Model
 
+// Sony headphones control panel.
+//
+// Layout: hero (name, status, battery) → tab strip → one tab's content.
+// Keyboard: 1–4 or h/l on the tab strip switch tabs, j/k walk the rows,
+// h/l adjust sliders and pick chips, Enter/Space activates, Esc closes.
+// Sliders deliberately ignore the mouse wheel so scrolling the panel never
+// changes a setting.
 Panel {
   id: root
   moduleName: "agus.sony-headphones"
@@ -22,20 +29,44 @@ Panel {
   readonly property string fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
   readonly property bool live: service !== null && service.connected
   readonly property var caps: service ? service.status.capabilities : Model.defaultCapabilities()
-  readonly property var batteryRows: service ? Model.batteryRows(service.status) : []
   readonly property var eqPresets: service ? service.status.equalizer.availablePresets : []
-  property bool showAllDevices: false
-  property bool showMore: false
-  readonly property var knownDevices: service ? Model.knownDevices(service.status) : []
-  readonly property var deviceRows: service
-    ? Model.connectedDevices(service.status).concat(showAllDevices ? knownDevices : []) : []
+  readonly property var deviceRows: service ? Model.connectedDevices(service.status).concat(Model.knownDevices(service.status)) : []
+  readonly property var battery: service ? service.status.battery.main : Model.defaultBattery()
+
+  // ---- tabs -----------------------------------------------------------
+  readonly property var tabs: [
+    { key: "sound", label: "Sound", glyph: "" },
+    { key: "eq", label: "Equalizer", glyph: "" },
+    { key: "devices", label: "Devices", glyph: "" },
+    { key: "settings", label: "Settings", glyph: "" }
+  ]
+  property string currentTab: "sound"
+  readonly property int currentTabIndex: tabIndex(currentTab)
+
+  function tabIndex(key) {
+    for (var i = 0; i < tabs.length; ++i) if (tabs[i].key === key) return i
+    return 0
+  }
+
+  function selectTab(key) {
+    if (key === currentTab) return
+    currentTab = key
+    powerOffArmed = false
+    Qt.callLater(function() {
+      root.resetScroll()
+      root.clampCursor()
+    })
+  }
+
   property bool cursorActive: false
-  property string focusSection: "noise"
+  property string focusSection: "tabs"
   property int selectedIndex: 0
   property bool powerOffArmed: false
 
-  // ---- section catalogue --------------------------------------------------
-  function buttonActions(section) {
+  // ---- section catalogue (per tab) -------------------------------------
+  function chips(section) {
+    if (section === "tabs") return tabs.map(function(t) {
+      return { key: t.key, label: t.label, glyph: t.glyph, selected: t.key === currentTab } })
     if (!live) return []
     var s = service
     if (section === "noise") {
@@ -58,60 +89,59 @@ Panel {
       return { key: k, label: Model.autoPowerOffLabel(k), glyph: "", selected: s.autoPowerOff === k } })
     if (section === "ncButton") return ["nc_asm_off", "nc_asm", "nc_off", "asm_off"].map(function(k) {
       return { key: k, label: Model.ncButtonLabel(k), glyph: "", selected: s.ncButton === k } })
-    if (section === "powerOff") return [{ key: "off", label: powerOffArmed ? "Confirm power off" : "Power off", glyph: "⏻", selected: powerOffArmed }]
-    if (section === "moreSettings") return [{ key: "toggle", glyph: showMore ? "" : "",
-      label: showMore ? "Hide headphone settings" : "Headphone settings", selected: false }]
-    if (section === "moreDevices") return [{ key: "toggle", glyph: showAllDevices ? "" : "",
-      label: showAllDevices ? "Hide paired devices" : "Show " + knownDevices.length + " paired device" + (knownDevices.length === 1 ? "" : "s"), selected: false }]
+    if (section === "powerOff") return [{ key: "off", glyph: "⏻", selected: powerOffArmed,
+      label: powerOffArmed ? "Click again to power off" : "Power off headphones" }]
     return []
   }
 
-  readonly property var noiseActions: buttonActions("noise")
-  readonly property var stcSensActions: buttonActions("stcSens")
-  readonly property var stcTimeActions: buttonActions("stcTime")
-  readonly property var eqPresetActions: buttonActions("eqPreset")
-  readonly property var connectionActions: buttonActions("connection")
-  readonly property var autoOffActions: buttonActions("autoOff")
-  readonly property var ncButtonActions: buttonActions("ncButton")
-  readonly property var powerOffActions: buttonActions("powerOff")
-  readonly property var moreDevicesActions: buttonActions("moreDevices")
-  readonly property var moreSettingsActions: buttonActions("moreSettings")
+  readonly property var tabChips: chips("tabs")
+  readonly property var noiseChips: chips("noise")
+  readonly property var stcSensChips: chips("stcSens")
+  readonly property var stcTimeChips: chips("stcTime")
+  readonly property var eqPresetChips: chips("eqPreset")
+  readonly property var connectionChips: chips("connection")
+  readonly property var autoOffChips: chips("autoOff")
+  readonly property var ncButtonChips: chips("ncButton")
+  readonly property var powerOffChips: chips("powerOff")
 
-  readonly property bool showAmbient: live && caps.ambientSound
-  readonly property bool showSpeak: live && caps.speakToChat
+  readonly property bool inSound: currentTab === "sound"
+  readonly property bool inEq: currentTab === "eq"
+  readonly property bool inDevices: currentTab === "devices"
+  readonly property bool inSettings: currentTab === "settings"
+
+  readonly property bool showNoise: live && inSound && noiseChips.length > 0
+  readonly property bool showAmbient: live && inSound && caps.ambientSound
+  readonly property bool ambientActive: showAmbient && service.noiseMode === Model.NOISE_AMBIENT
+  readonly property bool showSpeak: live && inSound && caps.speakToChat
   readonly property bool showSpeakConfig: showSpeak && service.speakToChat
-  readonly property bool showEq: live && eqPresets.length > 0
+  readonly property bool showVolume: live && inSound && caps.playbackVolume
+  readonly property bool showEq: live && inEq && eqPresets.length > 0
   readonly property bool showBands: showEq && Model.isCustomPreset(service.equalizerPreset)
-  readonly property bool showDsee: live && caps.dsee
-  readonly property bool showVolume: live && caps.playbackVolume
-  readonly property bool showConnection: live && caps.connectionMode
-  readonly property bool showMultipoint: live && caps.multipointToggle
-  readonly property bool showDevices: live && caps.pairedDeviceManagement && deviceRows.length > 0
-  readonly property bool showMoreDevices: live && caps.pairedDeviceManagement && knownDevices.length > 0
-  readonly property bool hasMore: live && (caps.autoPowerOff || caps.autoPause || caps.touchSensor
-    || caps.voiceGuidance || caps.noiseControlButton || caps.shutdown)
-  readonly property bool showAutoOff: showMore && caps.autoPowerOff && autoOffActions.length > 0
-  readonly property bool showPause: showMore && caps.autoPause && service.status.behaviour.pauseWhenRemoved !== null
-  readonly property bool showTouch: showMore && caps.touchSensor
-  readonly property bool showVoice: showMore && caps.voiceGuidance && service.status.behaviour.voiceGuidance !== null
-  readonly property bool showNcButton: showMore && caps.noiseControlButton
-  readonly property bool showPowerOff: showMore && caps.shutdown
+  readonly property bool showDsee: live && inEq && caps.dsee
+  readonly property bool showConnection: live && inDevices && caps.connectionMode
+  readonly property bool showMultipoint: live && inDevices && caps.multipointToggle
+  readonly property bool showDevices: live && inDevices && caps.pairedDeviceManagement && deviceRows.length > 0
+  readonly property bool showAutoOff: live && inSettings && caps.autoPowerOff && autoOffChips.length > 0
+  readonly property bool showPause: live && inSettings && caps.autoPause && service.status.behaviour.pauseWhenRemoved !== null
+  readonly property bool showTouch: live && inSettings && caps.touchSensor
+  readonly property bool showVoice: live && inSettings && caps.voiceGuidance && service.status.behaviour.voiceGuidance !== null
+  readonly property bool showNcButton: live && inSettings && caps.noiseControlButton
+  readonly property bool showPowerOff: live && inSettings && caps.shutdown
 
   readonly property var visibleSections: {
-    var s = []
-    if (noiseActions.length > 0) s.push("noise")
+    var s = ["tabs"]
+    if (!live) return s
+    if (showNoise) s.push("noise")
     if (showAmbient) { s.push("ambient"); s.push("focus") }
     if (showSpeak) s.push("speak")
     if (showSpeakConfig) { s.push("stcSens"); s.push("stcTime") }
+    if (showVolume) s.push("volume")
     if (showEq) s.push("eqPreset")
     if (showBands) s.push("eqBands")
     if (showDsee) s.push("dsee")
-    if (showVolume) s.push("volume")
     if (showConnection) s.push("connection")
     if (showMultipoint) s.push("multipoint")
     if (showDevices) s.push("devices")
-    if (showMoreDevices) s.push("moreDevices")
-    if (hasMore) s.push("moreSettings")
     if (showAutoOff) s.push("autoOff")
     if (showPause) s.push("pause")
     if (showTouch) s.push("touch")
@@ -126,7 +156,7 @@ Panel {
     if (section === "eqBands") return "bands"
     if (section === "devices") return "list"
     if (["focus", "speak", "dsee", "multipoint", "pause", "touch", "voice"].indexOf(section) >= 0) return "toggle"
-    return "buttons"
+    return "chips"
   }
 
   function sectionCount(section) {
@@ -135,7 +165,7 @@ Panel {
     if (kind === "toggle") return 1
     if (kind === "bands") return 6
     if (kind === "list") return deviceRows.length
-    return buttonActions(section).length
+    return chips(section).length
   }
 
   function open() { root.controller.show() }
@@ -146,11 +176,13 @@ Panel {
     return false
   }
 
-  // ---- cursor ----------------------------------------------------------
-  function firstIndexForSection(section) { return sectionKind(section) === "slider" ? -1 : 0 }
+  // ---- cursor -----------------------------------------------------------
+  function firstIndexForSection(section) {
+    if (section === "tabs") return currentTabIndex
+    return sectionKind(section) === "slider" ? -1 : 0
+  }
 
   function clampCursor() {
-    if (visibleSections.length === 0) { cursorActive = false; return }
     if (visibleSections.indexOf(focusSection) < 0) {
       focusSection = visibleSections[0]
       selectedIndex = firstIndexForSection(focusSection)
@@ -169,8 +201,12 @@ Panel {
   }
 
   function moveCursorVertical(delta) {
-    if (visibleSections.length === 0) return
-    if (!cursorActive) { cursorActive = true; clampCursor(); return }
+    if (!cursorActive) {
+      cursorActive = true
+      focusSection = visibleSections.length > 1 ? visibleSections[1] : "tabs"
+      selectedIndex = firstIndexForSection(focusSection)
+      return
+    }
     if (focusSection === "eqBands" || focusSection === "devices") {
       var next = selectedIndex + delta
       if (next >= 0 && next < sectionCount(focusSection)) { selectedIndex = next; return }
@@ -184,7 +220,18 @@ Panel {
   }
 
   function moveCursorHorizontal(delta) {
-    if (!cursorActive) { moveCursorVertical(1); return }
+    if (!cursorActive) {
+      cursorActive = true
+      focusSection = "tabs"
+      selectedIndex = currentTabIndex
+    }
+    if (focusSection === "tabs") {
+      var t = Math.max(0, Math.min(tabs.length - 1, currentTabIndex + delta))
+      selectedIndex = t
+      selectTab(tabs[t].key)
+      focusSection = "tabs"
+      return
+    }
     if (!service) return
     if (focusSection === "ambient") { service.setAmbientLevel(service.ambientLevel + delta); return }
     if (focusSection === "volume") { service.setVolume(service.volume + delta * 5); return }
@@ -195,11 +242,12 @@ Panel {
       return
     }
     var count = sectionCount(focusSection)
-    if (sectionKind(focusSection) === "buttons" && count > 0)
+    if (sectionKind(focusSection) === "chips" && count > 0)
       selectedIndex = Math.max(0, Math.min(count - 1, selectedIndex + delta))
   }
 
-  function activateAction(section, key) {
+  function activateChip(section, key) {
+    if (section === "tabs") { selectTab(key); return }
     if (!live) return
     var s = service
     if (section === "noise") s.setNoiseMode(key)
@@ -209,8 +257,6 @@ Panel {
     else if (section === "connection") s.setConnectionPriority(key)
     else if (section === "autoOff") s.setAutoPowerOff(key)
     else if (section === "ncButton") s.setNcButton(key)
-    else if (section === "moreDevices") showAllDevices = !showAllDevices
-    else if (section === "moreSettings") showMore = !showMore
     else if (section === "powerOff") {
       if (powerOffArmed) { powerOffArmed = false; s.powerOff() }
       else { powerOffArmed = true; powerOffTimer.restart() }
@@ -236,11 +282,11 @@ Panel {
   }
 
   function activateCursor() {
-    if (!cursorActive || !live) return
+    if (!cursorActive) return
     var kind = sectionKind(focusSection)
-    if (kind === "buttons") {
-      var actions = buttonActions(focusSection)
-      if (selectedIndex >= 0 && selectedIndex < actions.length) activateAction(focusSection, actions[selectedIndex].key)
+    if (kind === "chips") {
+      var list = chips(focusSection)
+      if (selectedIndex >= 0 && selectedIndex < list.length) activateChip(focusSection, list[selectedIndex].key)
     } else if (kind === "toggle") toggleSection(focusSection)
     else if (kind === "list" && selectedIndex >= 0 && selectedIndex < deviceRows.length) toggleDevice(deviceRows[selectedIndex])
   }
@@ -270,8 +316,6 @@ Panel {
     if (!service) return
     service.setPanelOpen(root.opened)
     powerOffArmed = false
-    showAllDevices = false
-    showMore = false
     if (root.opened) {
       service.refresh()
       cursorActive = false
@@ -297,8 +341,8 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(380))
-    contentHeight: panel.fittedContentHeight(content.implicitHeight, Style.space(640))
+    contentWidth: panel.fittedContentWidth(Style.space(400))
+    contentHeight: panel.fittedContentHeight(content.implicitHeight, Style.space(720))
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -306,14 +350,15 @@ Panel {
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onMoveRequested: function(dx, dy) {
-        if (!root.live) return
         if (dy !== 0) root.moveCursorVertical(dy)
         else if (dx !== 0) root.moveCursorHorizontal(dx)
       }
       onActivateRequested: root.activateCursor()
       onTextKey: function(text) {
-        if (!root.live) return
         var key = String(text).toLowerCase()
+        var n = parseInt(key, 10)
+        if (n >= 1 && n <= root.tabs.length) { root.selectTab(root.tabs[n - 1].key); return }
+        if (!root.live) return
         if (key === "n" && root.caps.noiseCancelling) root.service.setNoiseMode(Model.NOISE_ANC)
         else if (key === "a" && root.caps.ambientSound) root.service.setNoiseMode(Model.NOISE_AMBIENT)
         else if (key === "o") root.service.setNoiseMode(Model.NOISE_OFF)
@@ -337,21 +382,21 @@ Panel {
           width: scrollArea.availableWidth
           spacing: Style.spacing.panelGap
 
+          // ---- hero ---------------------------------------------------------
           PanelHero {
             width: parent.width
             title: root.service ? Model.deviceTitle(root.service.status) : "Sony Headphones"
             meta: {
               if (!root.service) return "Service unavailable"
-              var status = Model.phaseLabel(root.service.status.phase)
-              if (root.service.status.connected) {
-                var detail = Model.codecLabel(root.service.status.device.codec)
-                if (root.service.status.device.firmware !== "") detail += " · firmware " + root.service.status.device.firmware
-                status += " · " + detail
-              }
-              return status
+              var st = root.service.status
+              if (!st.connected) return Model.phaseLabel(st.phase)
+              var parts = [Model.codecLabel(st.device.codec)]
+              if (st.device.firmware !== "") parts.push("Firmware " + st.device.firmware)
+              return parts.join(" · ")
             }
             foreground: root.foreground
             fontFamily: root.fontFamily
+            iconOpacity: root.live ? 1.0 : 0.5
             iconComponent: Component {
               Text {
                 text: Model.HEADPHONES_ICON
@@ -359,6 +404,39 @@ Panel {
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.display
               }
+            }
+          }
+
+          // battery, always in view
+          RowLayout {
+            visible: root.live && root.battery.present
+            width: parent.width
+            spacing: Style.spacing.controlGap
+            Text {
+              text: root.battery.charging === "yes" ? "󰂄" : (root.battery.level <= 20 ? "󰁻" : "󰁹")
+              color: root.battery.level <= 20 && root.battery.charging !== "yes" ? root.urgent : root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.icon
+            }
+            Rectangle {
+              Layout.fillWidth: true
+              Layout.alignment: Qt.AlignVCenter
+              implicitHeight: Style.space(6)
+              radius: height / 2
+              color: Style.normalFillFor(root.foreground, Color.accent)
+              Rectangle {
+                width: parent.width * (root.battery.level === Model.UNKNOWN_LEVEL ? 0 : root.battery.level / 100)
+                height: parent.height
+                radius: parent.radius
+                color: root.battery.level <= 20 && root.battery.charging !== "yes" ? root.urgent : root.foreground
+                Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+              }
+            }
+            Text {
+              text: Model.levelText(root.battery.level) + (Model.chargingLabel(root.battery.charging) !== "" ? " · " + Model.chargingLabel(root.battery.charging) : "")
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.bodySmall
             }
           }
 
@@ -374,32 +452,35 @@ Panel {
             wrapMode: Text.WordWrap
           }
 
-          // ---- battery -----------------------------------------------------
-          SectionTitle { visible: root.batteryRows.length > 0; text: "BATTERY" }
-          Repeater {
-            model: root.batteryRows
-            BatteryRow {
-              required property var modelData
-              width: content.width
-              label: modelData.label
-              battery: modelData.value
-            }
+          // ---- tab strip ----------------------------------------------------
+          ChipRow {
+            visible: root.live
+            width: parent.width
+            sectionName: "tabs"
+            chips: root.tabChips
+            columns: 4
+            stretch: true
           }
 
-          // ---- sound control -----------------------------------------------
-          SectionTitle { visible: root.noiseActions.length > 0; text: "SOUND CONTROL" }
-          CenteredButtonGroup {
-            visible: root.noiseActions.length > 0
+          PanelSeparator { visible: root.live; width: parent.width }
+
+          // ================= SOUND =================
+          Caption { visible: root.showNoise; text: "Noise control" }
+          ChipRow {
+            visible: root.showNoise
             width: parent.width
             sectionName: "noise"
-            actions: root.noiseActions
-            maximumColumns: 3
+            chips: root.noiseChips
+            columns: 3
+            stretch: true
           }
-          LabeledSlider {
+          SliderRow {
             visible: root.showAmbient
             width: parent.width
+            opacity: root.ambientActive ? 1.0 : 0.45
+            Behavior on opacity { NumberAnimation { duration: 120 } }
             sectionName: "ambient"
-            label: "Ambient level"
+            label: root.ambientActive ? "Ambient level" : "Ambient level · switches to Ambient when moved"
             minimum: 0
             maximum: 20
             value: root.service ? root.service.ambientLevel : 0
@@ -407,49 +488,70 @@ Panel {
           }
           ToggleRow {
             visible: root.showAmbient
+            opacity: root.ambientActive ? 1.0 : 0.45
+            Behavior on opacity { NumberAnimation { duration: 120 } }
             sectionName: "focus"
             label: "Focus on voice"
-            caption: "Prioritize voices in ambient mode"
+            caption: "Let voices through, soften everything else"
             checked: root.service && root.service.focusOnVoice
           }
+
+          Caption { visible: root.showSpeak; text: "Conversation" }
           ToggleRow {
             visible: root.showSpeak
             sectionName: "speak"
             label: "Speak-to-Chat"
-            caption: "Pause audio and let sound in when you talk"
+            caption: "Pause music and let sound in when you start talking"
             checked: root.service && root.service.speakToChat
           }
-          SubLabel { visible: root.showSpeakConfig; text: "Voice detection sensitivity" }
-          CenteredButtonGroup {
+          FieldLabel { visible: root.showSpeakConfig; text: "Voice sensitivity" }
+          ChipRow {
             visible: root.showSpeakConfig
             width: parent.width
             sectionName: "stcSens"
-            actions: root.stcSensActions
-            maximumColumns: 3
+            chips: root.stcSensChips
+            columns: 3
+            stretch: true
           }
-          SubLabel { visible: root.showSpeakConfig; text: "Resume after silence" }
-          CenteredButtonGroup {
+          FieldLabel { visible: root.showSpeakConfig; text: "Resume music after silence" }
+          ChipRow {
             visible: root.showSpeakConfig
             width: parent.width
             sectionName: "stcTime"
-            actions: root.stcTimeActions
-            maximumColumns: 4
+            chips: root.stcTimeChips
+            columns: 4
+            stretch: true
           }
 
-          // ---- sound -------------------------------------------------------
-          SectionTitle { visible: root.showEq || root.showDsee; text: "SOUND" }
-          CenteredButtonGroup {
+          Caption { visible: root.showVolume; text: "Volume" }
+          SliderRow {
+            visible: root.showVolume
+            width: parent.width
+            sectionName: "volume"
+            label: "Headphones"
+            minimum: 0
+            maximum: 100
+            suffix: "%"
+            value: root.service ? root.service.volume : 0
+            onCommitted: function(v) { root.service.setVolume(v) }
+          }
+
+          // ================= EQUALIZER =================
+          Caption { visible: root.showEq; text: "Preset" }
+          ChipRow {
             visible: root.showEq
             width: parent.width
             sectionName: "eqPreset"
-            actions: root.eqPresetActions
-            maximumColumns: 3
+            chips: root.eqPresetChips
+            columns: 3
+            stretch: true
             compact: true
           }
+          Caption { visible: root.showBands; text: "Bands" }
           Column {
             visible: root.showBands
             width: parent.width
-            spacing: Style.spacing.labelGap
+            spacing: Style.spacing.sm
             Repeater {
               model: root.showBands ? 6 : 0
               BandRow {
@@ -459,44 +561,44 @@ Panel {
               }
             }
           }
+          Hint {
+            visible: root.showEq && !root.showBands
+            text: "Choose Custom, User 1 or User 2 to shape the bands yourself."
+          }
+          Caption { visible: root.showDsee; text: "Processing" }
           ToggleRow {
             visible: root.showDsee
             sectionName: "dsee"
-            label: "DSEE"
-            caption: root.service ? "Upscale compressed audio · " + root.service.status.equalizer.dseeType.toUpperCase().replace("_", " ") : ""
+            label: "DSEE " + (root.service ? Model.dseeTypeLabel(root.service.status.equalizer.dseeType) : "")
+            caption: "Restore detail lost to audio compression"
             checked: root.service && root.service.dseeEnabled
           }
 
-          // ---- volume ------------------------------------------------------
-          SectionTitle { visible: root.showVolume; text: "VOLUME" }
-          LabeledSlider {
-            visible: root.showVolume
-            width: parent.width
-            sectionName: "volume"
-            label: "Headphone volume"
-            minimum: 0
-            maximum: 100
-            suffix: "%"
-            value: root.service ? root.service.volume : 0
-            onCommitted: function(v) { root.service.setVolume(v) }
-          }
-
-          // ---- connection --------------------------------------------------
-          SectionTitle { visible: root.showConnection || root.showMultipoint || root.showDevices; text: "CONNECTION" }
-          CenteredButtonGroup {
+          // ================= DEVICES =================
+          Caption { visible: root.showConnection; text: "Bluetooth priority" }
+          ChipRow {
             visible: root.showConnection
             width: parent.width
             sectionName: "connection"
-            actions: root.connectionActions
-            maximumColumns: 2
+            chips: root.connectionChips
+            columns: 2
+            stretch: true
           }
+          Hint {
+            visible: root.showConnection
+            text: root.service && root.service.connectionPriority === "quality"
+              ? "Sound quality enables LDAC when the link is clean."
+              : "Stable connection uses AAC or SBC and tolerates interference."
+          }
+          Caption { visible: root.showMultipoint || root.showDevices; text: "Multipoint" }
           ToggleRow {
             visible: root.showMultipoint
             sectionName: "multipoint"
             label: "Connect to two devices"
-            caption: root.service && root.service.multipoint ? "Multipoint on · LDAC limited to one device" : "Multipoint off"
+            caption: root.service && root.service.multipoint ? "On · LDAC drops to AAC while two devices are linked" : "Off · one device at a time"
             checked: root.service && root.service.multipoint
           }
+          FieldLabel { visible: root.showDevices; text: "Paired devices · click to connect or disconnect" }
           Repeater {
             model: root.showDevices ? root.deviceRows : []
             DeviceRow {
@@ -507,71 +609,61 @@ Panel {
               rowIndex: index
             }
           }
-          CenteredButtonGroup {
-            visible: root.showMoreDevices
-            width: parent.width
-            sectionName: "moreDevices"
-            actions: root.moreDevicesActions
-            maximumColumns: 1
-            compact: true
-          }
 
-          // ---- headphones behaviour ----------------------------------------
-          SectionTitle { visible: root.hasMore; text: "HEADPHONES" }
-          CenteredButtonGroup {
-            visible: root.hasMore
-            width: parent.width
-            sectionName: "moreSettings"
-            actions: root.moreSettingsActions
-            maximumColumns: 1
-            compact: true
-          }
-          SubLabel { visible: root.showAutoOff; text: "Automatic power off" }
-          CenteredButtonGroup {
+          // ================= SETTINGS =================
+          Caption { visible: root.showAutoOff; text: "Automatic power off" }
+          ChipRow {
             visible: root.showAutoOff
             width: parent.width
             sectionName: "autoOff"
-            actions: root.autoOffActions
-            maximumColumns: 3
+            chips: root.autoOffChips
+            columns: 3
+            stretch: true
           }
+          Caption { visible: root.showPause || root.showTouch || root.showVoice; text: "Behaviour" }
           ToggleRow {
             visible: root.showPause
             sectionName: "pause"
             label: "Pause when taken off"
-            caption: "Wearing detection controls playback"
+            caption: "Wearing detection pauses and resumes playback"
             checked: root.service && root.service.pauseWhenRemoved
           }
           ToggleRow {
             visible: root.showTouch
             sectionName: "touch"
             label: "Touch sensor panel"
-            caption: "Gestures on the right ear cup"
+            caption: "Tap and swipe gestures on the right ear cup"
             checked: root.service && root.service.touchSensor
           }
           ToggleRow {
             visible: root.showVoice
             sectionName: "voice"
             label: "Voice guidance"
-            caption: "Spoken notifications in the headphones"
+            caption: "Spoken status messages in the headphones"
             checked: root.service && root.service.voiceGuidance
           }
-          SubLabel { visible: root.showNcButton; text: "NC/AMB button cycles" }
-          CenteredButtonGroup {
+          Caption { visible: root.showNcButton; text: "NC/AMB button cycles through" }
+          ChipRow {
             visible: root.showNcButton
             width: parent.width
             sectionName: "ncButton"
-            actions: root.ncButtonActions
-            maximumColumns: 2
+            chips: root.ncButtonChips
+            columns: 2
+            stretch: true
             compact: true
           }
-          CenteredButtonGroup {
+          PanelSeparator { visible: root.showPowerOff; width: parent.width }
+          ChipRow {
             visible: root.showPowerOff
             width: parent.width
             sectionName: "powerOff"
-            actions: root.powerOffActions
-            maximumColumns: 1
+            chips: root.powerOffChips
+            columns: 1
+            stretch: true
+            destructive: true
           }
 
+          // ---- not connected ----------------------------------------------
           Text {
             visible: root.service && !root.service.connected
             width: parent.width
@@ -595,46 +687,57 @@ Panel {
   }
 
   // ---- components -------------------------------------------------------
-  component SectionTitle: PanelSectionHeader {
+  component Caption: PanelSectionHeader {
     foreground: root.foreground
     fontFamily: root.fontFamily
   }
 
-  component SubLabel: Text {
+  component FieldLabel: Text {
     color: root.dim
     font.family: root.fontFamily
     font.pixelSize: Style.font.bodySmall
   }
 
-  component ActionButton: Button {
-    id: action
+  component Hint: Text {
+    width: parent ? parent.width : implicitWidth
+    color: root.dim
+    font.family: root.fontFamily
+    font.pixelSize: Style.font.bodySmall
+    wrapMode: Text.WordWrap
+  }
+
+  component Chip: Button {
+    id: chip
     property string glyph: ""
     property string label: ""
     property bool compact: false
+    property bool destructive: false
     signal triggered()
 
     text: label
-    iconText: action.glyph
+    iconText: chip.glyph
     bordered: true
-    foreground: root.foreground
-    accent: Color.accent
+    foreground: destructive ? root.urgent : root.foreground
+    accent: destructive ? root.urgent : Color.accent
     fontFamily: root.fontFamily
     fontSize: compact ? Style.font.caption : Style.font.bodySmall
     iconSize: Style.font.icon
     horizontalPadding: compact ? Style.spacing.sm : Style.spacing.controlPaddingX
-    onClicked: action.triggered()
+    onClicked: chip.triggered()
   }
 
-  component CenteredButtonGroup: Item {
-    id: buttonGroup
+  // Grid of chips. `stretch` makes every chip in a row the same width so
+  // rows line up into a clean segmented control.
+  component ChipRow: Item {
+    id: chipRow
     property string sectionName: ""
-    property var actions: []
-    property int maximumColumns: 3
+    property var chips: []
+    property int columns: 3
+    property bool stretch: false
     property bool compact: false
-    readonly property int columnCount: width < Style.space(290)
-      ? 1
-      : Math.max(1, Math.min(maximumColumns, actions.length))
-    readonly property int rowCount: actions.length > 0 ? Math.ceil(actions.length / columnCount) : 0
+    property bool destructive: false
+    readonly property int columnCount: Math.max(1, Math.min(columns, chips.length))
+    readonly property int rowCount: chips.length > 0 ? Math.ceil(chips.length / columnCount) : 0
 
     implicitHeight: rows.implicitHeight
 
@@ -644,123 +747,164 @@ Panel {
       spacing: Style.spacing.md
 
       Repeater {
-        model: buttonGroup.rowCount
+        model: chipRow.rowCount
 
-        Item {
+        RowLayout {
           id: rowSlot
           required property int index
           width: rows.width
-          implicitHeight: buttonRow.implicitHeight
+          spacing: Style.spacing.md
 
-          RowLayout {
-            id: buttonRow
-            width: parent.width
-            spacing: Style.spacing.md
+          Item { visible: !chipRow.stretch; Layout.fillWidth: true }
 
-            Item { Layout.fillWidth: true }
+          Repeater {
+            model: chipRow.chips.slice(rowSlot.index * chipRow.columnCount,
+              Math.min(chipRow.chips.length, (rowSlot.index + 1) * chipRow.columnCount))
 
-            Repeater {
-              model: buttonGroup.actions.slice(
-                rowSlot.index * buttonGroup.columnCount,
-                Math.min(buttonGroup.actions.length, (rowSlot.index + 1) * buttonGroup.columnCount))
+            Chip {
+              id: chipItem
+              required property var modelData
+              required property int index
+              readonly property int chipIndex: rowSlot.index * chipRow.columnCount + index
 
-              ActionButton {
-                id: groupedButton
-                required property var modelData
-                required property int index
-                readonly property int actionIndex: rowSlot.index * buttonGroup.columnCount + index
-
-                glyph: String(modelData.glyph || "")
-                label: modelData.label || ""
-                compact: buttonGroup.compact
-                selected: modelData.selected === true
-                hasCursor: root.cursorActive && root.focusSection === buttonGroup.sectionName
-                  && root.selectedIndex === actionIndex
-                onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(groupedButton)
-                onHovered: function(isHovered) {
-                  if (isHovered) root.setCursor(buttonGroup.sectionName, actionIndex, groupedButton)
-                }
-                onTriggered: root.activateAction(buttonGroup.sectionName, modelData.key)
+              Layout.fillWidth: chipRow.stretch
+              Layout.preferredWidth: chipRow.stretch ? 1 : implicitWidth
+              glyph: String(modelData.glyph || "")
+              label: modelData.label || ""
+              compact: chipRow.compact
+              destructive: chipRow.destructive
+              selected: modelData.selected === true
+              hasCursor: root.cursorActive && root.focusSection === chipRow.sectionName && root.selectedIndex === chipIndex
+              onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(chipItem)
+              onHovered: function(isHovered) {
+                if (isHovered) root.setCursor(chipRow.sectionName, chipIndex, chipItem)
               }
+              onTriggered: root.activateChip(chipRow.sectionName, modelData.key)
             }
-
-            Item { Layout.fillWidth: true }
           }
+
+          Item { visible: !chipRow.stretch; Layout.fillWidth: true }
         }
       }
     }
   }
 
-  component LabeledSlider: Column {
-    id: sliderBlock
+  // Slider that only reacts to drag and keyboard — never to the wheel, so
+  // scrolling the panel cannot change a setting by accident.
+  component QuietSlider: Item {
+    id: slider
+    property real value: 0
+    property real minimum: 0
+    property real maximum: 1
+    property bool dragging: false
+    property real liveValue: value
+    readonly property real trackHeight: Math.max(4, Math.round(Style.spacing.controlHeight * 0.11))
+    readonly property real knobSize: Math.max(14, Math.round(Style.spacing.controlHeight * 0.38))
+    readonly property real range: Math.max(0.0001, maximum - minimum)
+    readonly property real progress: Math.max(0, Math.min(1, (liveValue - minimum) / range))
+    readonly property bool hot: area.containsMouse || dragging
+    signal released(int value)
+
+    onValueChanged: if (!dragging) liveValue = value
+    implicitHeight: Math.max(Style.space(22), knobSize + Style.spacing.md)
+
+    Rectangle {
+      id: track
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.left: parent.left
+      anchors.right: parent.right
+      height: slider.trackHeight
+      radius: height / 2
+      color: Style.selectedFillFor(root.foreground, Color.accent)
+    }
+    Rectangle {
+      anchors.verticalCenter: track.verticalCenter
+      anchors.left: track.left
+      height: track.height
+      radius: track.radius
+      color: root.foreground
+      width: track.width * slider.progress
+      Behavior on width { enabled: !slider.dragging; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+    }
+    Rectangle {
+      width: slider.knobSize
+      height: slider.knobSize
+      radius: slider.knobSize / 2
+      color: root.foreground
+      border.width: Math.max(1, Style.space(2))
+      border.color: root.bar ? root.bar.background : Color.background
+      anchors.verticalCenter: track.verticalCenter
+      x: Math.max(0, Math.min(track.width - width, track.width * slider.progress - width / 2))
+      scale: slider.hot ? 1.15 : 1.0
+      Behavior on x { enabled: !slider.dragging; NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+      Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+    }
+    MouseArea {
+      id: area
+      anchors.fill: parent
+      hoverEnabled: true
+      cursorShape: Qt.PointingHandCursor
+      acceptedButtons: Qt.LeftButton
+      function valueFromX(x) {
+        var clamped = Math.max(0, Math.min(track.width, x))
+        return Math.round(Math.max(slider.minimum, Math.min(slider.maximum, slider.minimum + (clamped / track.width) * slider.range)))
+      }
+      onPressed: function(mouse) { slider.dragging = true; slider.liveValue = valueFromX(mouse.x) }
+      onPositionChanged: function(mouse) { if (slider.dragging) slider.liveValue = valueFromX(mouse.x) }
+      onReleased: function() {
+        slider.dragging = false
+        slider.released(Math.round(slider.liveValue))
+      }
+      // No onWheel on purpose: the wheel keeps scrolling the panel.
+    }
+  }
+
+  component SliderRow: Column {
+    id: sliderRow
     property string sectionName: ""
-    property int sectionIndex: -1
     property string label: ""
     property string suffix: ""
-    property bool signed: false
     property real minimum: 0
     property real maximum: 1
     property real value: 0
     signal committed(int value)
-
     readonly property bool cursorHere: root.cursorActive && root.focusSection === sectionName
-      && (sectionIndex < 0 || root.selectedIndex === sectionIndex)
 
     spacing: Style.spacing.labelGap
 
-    function display(v) {
-      var n = Math.round(v)
-      return (signed && n > 0 ? "+" : "") + n + suffix
-    }
-
     RowLayout {
       width: parent.width
-      Text { text: sliderBlock.label; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.body }
+      Text { text: sliderRow.label; color: root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.body }
       Item { Layout.fillWidth: true }
       Text {
-        text: sliderBlock.display(slider.dragging ? slider.liveValue : sliderBlock.value)
-        color: root.dim
+        text: Math.round(inner.dragging ? inner.liveValue : sliderRow.value) + sliderRow.suffix
+        color: sliderRow.cursorHere ? root.foreground : root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall
       }
     }
-
     CursorSurface {
       id: surface
       width: parent.width
-      height: slider.implicitHeight + Style.spacing.controlGap
-      hasCursor: sliderBlock.cursorHere
+      height: inner.implicitHeight + Style.spacing.controlGap
+      hasCursor: sliderRow.cursorHere
       onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(surface)
       foreground: root.foreground
       outline: true
-
-      PanelSlider {
-        id: slider
-        property real releaseValue: 0
-        bar: root.bar
+      QuietSlider {
+        id: inner
         anchors.fill: parent
-        anchors.leftMargin: Style.space(6)
-        anchors.rightMargin: Style.space(6)
-        minimum: sliderBlock.minimum
-        maximum: sliderBlock.maximum
-        step: 1
-        integer: true
-        onMoved: function(v) { releaseValue = v }
-        onReleased: function() { sliderBlock.committed(Math.round(releaseValue)) }
-        Binding {
-          target: slider
-          property: "value"
-          value: sliderBlock.value
-          when: !slider.dragging
-        }
+        anchors.leftMargin: Style.space(8)
+        anchors.rightMargin: Style.space(8)
+        minimum: sliderRow.minimum
+        maximum: sliderRow.maximum
+        value: sliderRow.value
+        onReleased: function(v) { sliderRow.committed(v) }
       }
-      HoverHandler {
-        onHoveredChanged: if (hovered) root.setCursor(sliderBlock.sectionName, sliderBlock.sectionIndex, surface)
-      }
+      HoverHandler { onHoveredChanged: if (hovered) root.setCursor(sliderRow.sectionName, -1, surface) }
     }
   }
 
-  // Compact equalizer band: label | slider | value on one line.
   component BandRow: CursorSurface {
     id: band
     property int bandIndex: 0
@@ -783,28 +927,18 @@ Panel {
         color: root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall
-        Layout.preferredWidth: Style.space(78)
+        Layout.preferredWidth: Style.space(72)
       }
-      PanelSlider {
+      QuietSlider {
         id: bandSlider
-        property real releaseValue: 0
-        bar: root.bar
         Layout.fillWidth: true
         minimum: -10
         maximum: 10
-        step: 1
-        integer: true
-        onMoved: function(v) { releaseValue = v }
-        onReleased: function() {
+        value: band.bandValue
+        onReleased: function(v) {
           var values = root.service.equalizerBands.slice()
-          values[band.bandIndex] = Math.round(releaseValue)
+          values[band.bandIndex] = v
           root.service.setEqualizerBands(values)
-        }
-        Binding {
-          target: bandSlider
-          property: "value"
-          value: band.bandValue
-          when: !bandSlider.dragging
         }
       }
       Text {
@@ -812,60 +946,14 @@ Panel {
           var n = Math.round(bandSlider.dragging ? bandSlider.liveValue : band.bandValue)
           return (n > 0 ? "+" : "") + n
         }
-        color: root.dim
+        color: band.cursorHere ? root.foreground : root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall
         horizontalAlignment: Text.AlignRight
-        Layout.preferredWidth: Style.space(28)
+        Layout.preferredWidth: Style.space(26)
       }
     }
-    HoverHandler {
-      onHoveredChanged: if (hovered) root.setCursor("eqBands", band.bandIndex, band)
-    }
-  }
-
-  component BatteryRow: RowLayout {
-    id: batteryRow
-    property string label: ""
-    property var battery: Model.defaultBattery()
-
-    spacing: Style.spacing.controlGap
-    Text {
-      text: batteryRow.label
-      color: root.foreground
-      font.family: root.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      Layout.preferredWidth: Style.space(78)
-    }
-    Rectangle {
-      Layout.fillWidth: true
-      Layout.alignment: Qt.AlignVCenter
-      implicitHeight: Style.space(6)
-      radius: height / 2
-      color: Style.normalFillFor(root.foreground, Color.accent)
-      Rectangle {
-        width: parent.width * (batteryRow.battery.level === Model.UNKNOWN_LEVEL ? 0 : batteryRow.battery.level / 100)
-        height: parent.height
-        radius: parent.radius
-        color: batteryRow.battery.level >= 0 && batteryRow.battery.level <= 20
-          && batteryRow.battery.charging !== "yes" ? root.urgent : root.foreground
-      }
-    }
-    Text {
-      text: Model.levelText(batteryRow.battery.level)
-      color: root.foreground
-      font.family: root.fontFamily
-      font.pixelSize: Style.font.bodySmall
-      horizontalAlignment: Text.AlignRight
-      Layout.preferredWidth: Style.space(38)
-    }
-    Text {
-      visible: Model.chargingLabel(batteryRow.battery.charging) !== ""
-      text: Model.chargingLabel(batteryRow.battery.charging)
-      color: root.dim
-      font.family: root.fontFamily
-      font.pixelSize: Style.font.bodySmall
-    }
+    HoverHandler { onHoveredChanged: if (hovered) root.setCursor("eqBands", band.bandIndex, band) }
   }
 
   component ToggleRow: Toggle {
@@ -882,9 +970,7 @@ Panel {
     descriptionSize: Style.font.bodySmall
     hasCursor: root.cursorActive && root.focusSection === sectionName
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(toggleRow)
-    onHovered: function(isHovered) {
-      if (isHovered) root.setCursor(sectionName, 0, toggleRow)
-    }
+    onHovered: function(isHovered) { if (isHovered) root.setCursor(sectionName, 0, toggleRow) }
     onClicked: root.toggleSection(sectionName)
   }
 
@@ -893,9 +979,10 @@ Panel {
     property var device: null
     property int rowIndex: 0
     readonly property bool rowSelected: root.cursorActive && root.focusSection === "devices" && root.selectedIndex === rowIndex
+    readonly property bool isConnected: device && device.connected
 
     hasCursor: rowSelected
-    current: device && device.connected
+    current: isConnected
     foreground: root.foreground
     implicitHeight: rowContent.implicitHeight + Style.spacing.rowPaddingX
     onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(row)
@@ -909,12 +996,6 @@ Panel {
       onClicked: root.toggleDevice(row.device)
     }
 
-    PanelToolTip {
-      visible: rowMouse.containsMouse
-      text: row.device && row.device.connected ? "Disconnect" : "Connect"
-      fontFamily: root.fontFamily
-    }
-
     Item {
       id: rowContent
       anchors.left: parent.left
@@ -922,12 +1003,12 @@ Panel {
       anchors.verticalCenter: parent.verticalCenter
       anchors.leftMargin: Style.space(10)
       anchors.rightMargin: Style.space(10)
-      implicitHeight: Math.max(deviceIcon.implicitHeight, info.implicitHeight)
+      implicitHeight: Math.max(deviceIcon.implicitHeight, info.implicitHeight, actionText.implicitHeight)
 
       Text {
         id: deviceIcon
-        text: row.device && row.device.connected ? "󰂱" : "󰂯"
-        color: row.device && row.device.connected ? root.foreground : root.dim
+        text: row.isConnected ? "󰂱" : "󰂯"
+        color: row.isConnected ? root.foreground : root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.heading
         anchors.left: parent.left
@@ -938,7 +1019,8 @@ Panel {
         spacing: Style.space(1)
         anchors.left: deviceIcon.right
         anchors.leftMargin: Style.space(10)
-        anchors.right: parent.right
+        anchors.right: actionText.left
+        anchors.rightMargin: Style.space(8)
         anchors.verticalCenter: parent.verticalCenter
         Text {
           text: row.device ? row.device.name : ""
@@ -957,6 +1039,16 @@ Panel {
           elide: Text.ElideRight
           width: parent.width
         }
+      }
+      Text {
+        id: actionText
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        visible: row.rowSelected || rowMouse.containsMouse
+        text: row.isConnected ? "Disconnect" : "Connect"
+        color: root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
       }
     }
   }
