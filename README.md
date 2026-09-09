@@ -13,19 +13,21 @@ omarchy plugin add https://github.com/PLACEHOLDER/omarchy-sony-headphones.git --
 
 ## What you get
 
-- Battery level, codec and firmware in the panel; battery and noise mode in the bar tooltip
-- Noise cancelling / Ambient / Off, ambient level 0–20, focus on voice
-- Speak-to-Chat with sensitivity and auto-resume timeout
-- Equalizer: every preset the headphones offer, Clear Bass and the five bands of the custom presets
-- DSEE, headphone volume, sound quality vs. stable connection
-- Multipoint: "connect to two devices" toggle, connected and paired device list, connect / disconnect from the panel
-- Automatic power off, pause when taken off, touch sensor panel, voice guidance, NC/AMB button cycle
-- Power off the headphones (with a confirmation step)
-- Controls are capability-driven: a model that lacks a feature simply doesn't show it
+Four tabs, all driven by what the headphones report they support:
+
+- **Sound** — now playing (title, artist) with play/pause and track skip, headphone volume, Noise cancelling / Ambient / Off with ambient level and focus on voice, Speak-to-Chat with sensitivity and auto-resume timeout
+- **Equalizer** — every preset the headphones offer, a live response curve, Clear Bass and the five bands of the custom presets, DSEE
+- **Devices** — sound quality vs. stable connection, "connect to two devices", pairing mode, the paired device list with connect / disconnect / forget
+- **Settings** — automatic power off, pause when taken off, touch sensor panel, voice guidance, NC/AMB button cycle, voice assistant, power off (with a confirmation step)
+
+The header shows battery (colour-coded, charging state), codec, noise mode and
+multipoint status at a glance. Sliders never react to the mouse wheel, so
+scrolling the panel cannot change a setting by accident.
 
 Right-click the bar icon to cycle Noise cancelling → Ambient → Off. Inside the
-panel: arrows or `hjkl` move, Enter / Space activate, `n` / `a` / `o` switch
-noise mode, `r` refreshes, Esc closes.
+panel: `1`–`4` switch tabs, arrows or `hjkl` move, Enter / Space activate,
+`x` forgets the selected paired device, `n` / `a` / `o` switch noise mode,
+`p` toggles playback, `r` refreshes, Esc closes.
 
 ## Requirements
 

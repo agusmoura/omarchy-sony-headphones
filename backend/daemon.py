@@ -5,7 +5,7 @@
 - Publishes ${XDG_STATE_HOME}/sony-headphones/status.json atomically
 - Accepts newline commands on ${XDG_RUNTIME_DIR}/sony-headphones/daemon.sock
 """
-import os, sys, json, socket, stat, logging, time, tempfile
+import os, sys, json, socket, stat, logging, logging.handlers, time, tempfile
 import dbus, dbus.mainloop.glib
 from gi.repository import GLib
 
@@ -294,8 +294,19 @@ def ctl(words):
 def main(argv):
     if not argv or argv[0] != "daemon":
         sys.exit(ctl(argv))
-    logging.basicConfig(level=logging.DEBUG if "--debug" in argv else logging.INFO,
+    debug = "--debug" in argv or os.environ.get("SONY_HEADPHONES_DEBUG") == "1"
+    logging.basicConfig(level=logging.DEBUG if debug else logging.INFO,
                         format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    # Keep a small rotating log next to the state file so users can attach it
+    # to bug reports without re-running anything.
+    try:
+        handler = logging.handlers.RotatingFileHandler(
+            os.path.join(private_dir(state_dir()), "daemon.log"), maxBytes=256 * 1024, backupCount=1)
+        handler.setFormatter(logging.Formatter("%(asctime)s %(name)s %(levelname)s %(message)s"))
+        handler.setLevel(logging.DEBUG if debug else logging.INFO)
+        logging.getLogger().addHandler(handler)
+    except OSError as e:
+        log.warning("could not open daemon.log: %s", e)
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     bus = dbus.SystemBus()
     loop = GLib.MainLoop()

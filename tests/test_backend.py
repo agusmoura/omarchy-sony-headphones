@@ -107,6 +107,13 @@ class DecodeTests(unittest.TestCase):
         self.assertTrue(devs[0]["connected"])
         self.assertTrue(devs[0]["playing"])
 
+    def test_voice_assistant(self):
+        self.feed("f1040004303132ff")
+        self.feed("f70430")
+        snap = self.hp.snapshot()["voice_assistant"]
+        self.assertEqual(snap["options"], ["phone", "google", "alexa", "none"])
+        self.assertEqual(snap["current"], "phone")
+
     def test_alert_is_answered_positively(self):
         self.feed("99000601")
         self.assertEqual(self.sent[-1], (F.T_CMD1, bytes.fromhex("98000601")))

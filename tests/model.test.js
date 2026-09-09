@@ -44,6 +44,7 @@ const live = JSON.stringify({
   connection: { priority: "quality" },
   power: { auto_power_off: "when_removed", auto_power_off_options: ["when_removed", "off"] },
   behaviour: { pause_when_removed: true, touch_sensor: false, voice_guidance: true, voice_guidance_volume: 1 },
+  voice_assistant: { current: "none", options: ["phone", "google", "none"] },
   multipoint: { enabled: true, pairing: false, devices: [
     { address: "FC:70:2E:1C:4C:42", name: "sage", connected: true, playing: true },
     { address: "C0:2C:5C:3E:32:FD", name: "phone", connected: false, playing: false }
@@ -73,6 +74,14 @@ assert.equal(context.knownDevices(status)[0].name, "phone")
 assert.equal(context.bandValues(status).join(","), "2,-2,-1,0,1,2")
 assert.equal(context.eqBandsArgs([2, -2, -1, 0, 1, 2]).join(" "), "eq-bands 2 -2 -1 0 1 2")
 assert.equal(context.isCustomPreset("user_1"), true)
+assert.equal(status.voiceAssistant.current, "none")
+assert.equal(status.voiceAssistant.options.join(","), "phone,google,none")
+assert.equal(context.assistantLabel("google"), "Google Assistant")
+assert.equal(context.nowPlayingTitle(status), "Playing")
+var curve = context.eqCurvePoints([0, 0, 0, 0, 0, 0], 10)
+assert.equal(curve.length, 11)
+assert.equal(curve[5].y, 0.5)
+assert.equal(context.eqCurvePoints([10, 10, 10, 10, 10, 10], 4)[2].y, 0)
 assert.equal(context.isCustomPreset("bright"), false)
 assert.equal(context.autoPowerOffLabel("when_removed"), "When taken off")
 assert.equal(context.deviceStatusText({ connected: true, playing: true }), "Connected · playing")

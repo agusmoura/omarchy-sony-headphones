@@ -25,7 +25,10 @@ Item {
   readonly property string statePath: (Quickshell.env("XDG_STATE_HOME")
     || Quickshell.env("HOME") + "/.local/state") + "/sony-headphones/status.json"
   readonly property bool busy: commandProcess.running
-  readonly property bool connected: status.connected
+  // A status file can outlive a crashed daemon; never trust it while the
+  // daemon we manage is not running.
+  readonly property bool daemonAlive: !manageDaemon || daemonProcess.running
+  readonly property bool connected: status.connected && daemonAlive
   readonly property string noiseMode: _pendingField === "noiseMode" ? _pendingValue : status.noise.mode
   readonly property int ambientLevel: _pendingField === "ambientLevel" ? _pendingValue : status.noise.ambientLevel
   readonly property bool focusOnVoice: _pendingField === "focusOnVoice" ? _pendingValue : status.noise.focusOnVoice
@@ -43,6 +46,8 @@ Item {
   readonly property bool voiceGuidance: _pendingField === "voiceGuidance" ? _pendingValue : status.behaviour.voiceGuidance === true
   readonly property bool multipoint: _pendingField === "multipoint" ? _pendingValue : status.multipoint.enabled === true
   readonly property string ncButton: _pendingField === "ncButton" ? _pendingValue : status.noise.button
+  readonly property string voiceAssistant: _pendingField === "voiceAssistant" ? _pendingValue : status.voiceAssistant.current
+  readonly property bool pairing: _pendingField === "pairing" ? _pendingValue : status.multipoint.pairing
 
   readonly property int settleHoldMs: 4000
   readonly property int actionErrorMs: 3500
@@ -72,6 +77,8 @@ Item {
     if (field === "voiceGuidance") return status.behaviour.voiceGuidance
     if (field === "multipoint") return status.multipoint.enabled
     if (field === "ncButton") return status.noise.button
+    if (field === "voiceAssistant") return status.voiceAssistant.current
+    if (field === "pairing") return status.multipoint.pairing
     return undefined
   }
 
@@ -142,6 +149,9 @@ Item {
   function setVoiceGuidance(enabled) { _send(Model.toggleArgs("voice-guidance", enabled), "voiceGuidance", enabled) }
   function setMultipoint(enabled) { _send(Model.toggleArgs("multipoint", enabled), "multipoint", enabled) }
   function setNcButton(value) { _send(["nc-button", value], "ncButton", value) }
+  function setVoiceAssistant(value) { _send(["voice-assistant", value], "voiceAssistant", value) }
+  function setPairing(enabled) { _send(Model.toggleArgs("pairing", enabled), "pairing", enabled) }
+  function forgetDevice(address) { _send(["device", "unpair", address], "", null) }
   function connectDevice(address) { _send(["device", "connect", address], "", null) }
   function disconnectDevice(address) { _send(["device", "disconnect", address], "", null) }
   function playback(action) { _send(["playback", action], "", null) }

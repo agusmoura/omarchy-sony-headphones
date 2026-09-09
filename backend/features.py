@@ -35,6 +35,8 @@ AUTO_OFF_IDS = {v: k for k, v in AUTO_OFF.items()}
 NC_BUTTON = {0x01: "nc_asm_off", 0x02: "nc_asm", 0x03: "nc_off", 0x04: "asm_off", 0x00: "none"}
 NC_BUTTON_IDS = {v: k for k, v in NC_BUTTON.items()}
 PLAYBACK = {0x00: "unknown", 0x01: "playing", 0x02: "paused", 0x03: "stopped"}
+VOICE_ASSISTANT = {0x30: "phone", 0x31: "google", 0x32: "alexa", 0x33: "tencent", 0x34: "sony", 0xFF: "none"}
+VOICE_ASSISTANT_IDS = {v: k for k, v in VOICE_ASSISTANT.items()}
 PLAY_CTRL = {"pause": 0x01, "next": 0x02, "previous": 0x03, "stop": 0x06, "play": 0x07}
 
 # Table-1 function ids -> capability names published to the UI
@@ -60,6 +62,7 @@ USAGE = """commands:
   pause-when-removed on|off      voice-guidance on|off      voice-guidance-volume -2..2
   nc-button nc_asm_off|nc_asm|nc_off|asm_off
   multipoint on|off              touch-sensor on|off
+  voice-assistant phone|google|alexa|none
   device connect|disconnect <MAC>   pairing on|off
   volume 0..100                  playback play|pause|next|previous
   power-off
@@ -118,6 +121,7 @@ class Headphones:
         self.playback = {"status": "unknown", "volume": 0, "volume_max": 30, "title": "", "artist": "", "album": ""}
         self.multipoint = {"pairing": False, "devices": []}
         self.peri_type = 0x02
+        self.voice_assistant = {"current": "unknown", "options": []}
 
     # ---- sending helpers ----------------------------------------------
     def get(self, payload, table=T_CMD1, track=True):
@@ -179,6 +183,9 @@ class Headphones:
             g(b"\xa6\x20")
             g(b"\xa2\x01")
             g(b"\xa6\x01")
+        if 0xF4 in self.caps:
+            g(b"\xf0\x04")
+            g(b"\xf6\x04")
         if 0x90 in self.caps:
             self.set(b"\x94\x00\x00")
         self.get(b"\x06\x00", T_CMD2)
@@ -296,6 +303,8 @@ class Headphones:
                 self.stc["enabled"] = onoff(p[2])
             elif sub == 0x01:
                 self.pause_when_removed = onoff(p[2])
+            elif sub == 0x04:
+                self.voice_assistant["current"] = VOICE_ASSISTANT.get(p[2], "unknown")
         elif cmd in (0xFB, 0xFD) and sub == 0x0C:
             self.stc["sensitivity"] = STC_SENS.get(p[2], "unknown")
             self.stc["timeout"] = STC_TIME.get(p[3], "unknown")
@@ -332,6 +341,9 @@ class Headphones:
                     i += 2 + ln
                 if len(fields) >= 3:
                     self.playback.update({"title": fields[0], "album": fields[1], "artist": fields[2]})
+        elif cmd == 0xF1 and sub == 0x04:     # voice assistant capability: keyType, n, ids...
+            n = p[3]
+            self.voice_assistant["options"] = [VOICE_ASSISTANT.get(b, f"0x{b:02x}") for b in p[4:4 + n]]
         elif cmd == 0x99 and sub == 0x00:     # alert -> answer positive
             log.info("alert %02x action %02x; answering positive", p[2], p[3])
             self.set(bytes([0x98, 0x00, p[2], 0x01]))
@@ -422,6 +434,7 @@ class Headphones:
             "multipoint": {"enabled": self.gs[mp]["value"] if mp is not None else None,
                            "pairing": self.multipoint["pairing"], "devices": self.multipoint["devices"]},
             "general_settings": {f"{k:02x}": v for k, v in self.gs.items()},
+            "voice_assistant": dict(self.voice_assistant),
         }
 
     # ---- commands ---------------------------------------------------------
@@ -552,6 +565,15 @@ class Headphones:
             v = _int(args[0], -2, 2)
             self.set(bytes([0x48, 0x20, v & 0xFF, 0x00]), T_CMD2)
             self.voice_guidance["volume"] = v
+        elif verb == "voice-assistant":
+            need(1)
+            cap(0xF4)
+            if args[0] not in VOICE_ASSISTANT_IDS:
+                raise CommandError("voice-assistant must be one of " + ", ".join(VOICE_ASSISTANT_IDS))
+            if self.voice_assistant["options"] and args[0] not in self.voice_assistant["options"]:
+                raise CommandError("assistant not offered by this device")
+            self.set(bytes([0xF8, 0x04, VOICE_ASSISTANT_IDS[args[0]]]))
+            self.voice_assistant["current"] = args[0]
         elif verb == "device":
             need(2)
             if not self.caps2 & {0x30, 0x32}:

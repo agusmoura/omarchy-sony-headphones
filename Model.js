@@ -57,7 +57,8 @@ function defaultCapabilities() {
     touchSensor: false,
     autoPause: false,
     quickAccess: false,
-    codec: false
+    codec: false,
+    voiceAssistant: false
   }
 }
 
@@ -95,6 +96,7 @@ function defaultStatus() {
     power: { autoPowerOff: "unknown", autoPowerOffOptions: [] },
     behaviour: { pauseWhenRemoved: null, touchSensor: null, voiceGuidance: null, voiceGuidanceVolume: 0 },
     multipoint: { enabled: null, pairing: false, devices: [] },
+    voiceAssistant: { current: "unknown", options: [] },
     lastError: ""
   }
 }
@@ -160,7 +162,8 @@ function capabilityFrom(raw) {
     touch_sensor: "touchSensor",
     auto_pause: "autoPause",
     quick_access: "quickAccess",
-    codec: "codec"
+    codec: "codec",
+    voice_assistant: "voiceAssistant"
   }
   for (var key in map) result[map[key]] = bool(raw[key])
   return result
@@ -288,7 +291,66 @@ function parseStatus(raw) {
       }
     }) : []
   }
+  var assistant = value.voice_assistant || {}
+  result.voiceAssistant = {
+    current: stringOr(assistant.current, "unknown"),
+    options: Array.isArray(assistant.options)
+      ? assistant.options.filter(function (o) { return typeof o === "string" }) : []
+  }
   return result
+}
+
+function assistantLabel(value) {
+  var labels = { phone: "Phone assistant", google: "Google Assistant", alexa: "Amazon Alexa", tencent: "Tencent Xiaowei", sony: "Sony", none: "Off" }
+  return labels[value] || "Unknown"
+}
+
+function assistantShortLabel(value) {
+  var labels = { phone: "Phone", google: "Google", alexa: "Alexa", tencent: "Xiaowei", sony: "Sony", none: "Off" }
+  return labels[value] || "Unknown"
+}
+
+function ncButtonShortLabel(value) {
+  var labels = { nc_asm_off: "NC · AMB · Off", nc_asm: "NC · AMB", nc_off: "NC · Off", asm_off: "AMB · Off", none: "Disabled" }
+  return labels[value] || "Unknown"
+}
+
+function playbackIcon(status) {
+  return status === "playing" ? "󰏤" : "󰐊"
+}
+
+function nowPlayingTitle(status) {
+  var p = status.playback
+  if (p.title !== "") return p.title
+  if (p.status === "playing") return "Playing"
+  if (p.status === "paused") return "Paused"
+  return "Nothing playing"
+}
+
+function nowPlayingSubtitle(status) {
+  var p = status.playback
+  var parts = []
+  if (p.artist !== "") parts.push(p.artist)
+  if (p.album !== "") parts.push(p.album)
+  return parts.join(" · ")
+}
+
+// Smooth curve through the six equalizer points for the preview graph:
+// returns [{x, y}] in 0..1 space, y=0.5 is flat.
+function eqCurvePoints(values, samples) {
+  var n = values.length
+  var out = []
+  if (n < 2) return out
+  for (var i = 0; i <= samples; ++i) {
+    var t = i / samples * (n - 1)
+    var k = Math.min(n - 2, Math.floor(t))
+    var u = t - k
+    var p0 = values[Math.max(0, k - 1)], p1 = values[k], p2 = values[k + 1], p3 = values[Math.min(n - 1, k + 2)]
+    // Catmull-Rom
+    var y = 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u)
+    out.push({ x: i / samples, y: 0.5 - clamp(y, -10, 10) / 20 })
+  }
+  return out
 }
 
 function autoPowerOffLabel(value) {
