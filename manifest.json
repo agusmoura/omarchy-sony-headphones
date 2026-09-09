@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "id": "agus.sony-headphones",
+  "name": "Sony Headphones",
+  "version": "0.3.0",
+  "author": "Agus (frontend based on work by Vyom Jain)",
+  "license": "MIT",
+  "description": "Full control of Sony Sound Connect headphones (WH-1000XM5 and other MDR v2 models): noise control, equalizer, multipoint, battery and device settings. No daemon to install, no compilation.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Sony Headphones",
+    "description": "Battery, noise control, equalizer, multipoint and headphone settings for Sony Sound Connect headphones.",
+    "category": "Audio",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "hideWhenDisconnected": false,
+      "deviceAddress": "",
+      "manageDaemon": true
+    },
+    "schema": [
+      {
+        "key": "hideWhenDisconnected",
+        "type": "boolean",
+        "label": "Hide when disconnected",
+        "description": "Remove the icon from the bar while no Sony headphones are connected.",
+        "defaultValue": false
+      },
+      {
+        "key": "deviceAddress",
+        "type": "string",
+        "label": "Bluetooth address",
+        "description": "Leave empty to use any connected Sony headphones, or pin one address such as AC:80:0A:6C:DC:0A.",
+        "defaultValue": ""
+      },
+      {
+        "key": "manageDaemon",
+        "type": "boolean",
+        "label": "Start the control service with the bar",
+        "description": "Turn off only if you run sony-headphonesctl daemon yourself (for example as a systemd user service).",
+        "defaultValue": true
+      }
+    ]
+  }
+}

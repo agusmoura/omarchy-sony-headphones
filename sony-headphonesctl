@@ -1,0 +1,6 @@
+#!/bin/bash
+# CLI + daemon launcher for the Sony Headphones Omarchy plugin.
+#   sony-headphonesctl daemon        run the control daemon (the plugin starts it for you)
+#   sony-headphonesctl status        print the current state as JSON
+#   sony-headphonesctl noise anc     ... any control command, see --help
+exec python3 "$(dirname "$(readlink -f "$0")")/backend/daemon.py" "$@"
