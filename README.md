@@ -8,7 +8,7 @@ backend talks to the headphones over BlueZ, the panel is native Omarchy QML.
 **No daemon to install, nothing to compile, no AUR package.**
 
 ```sh
-omarchy plugin add https://github.com/PLACEHOLDER/omarchy-sony-headphones.git --enable
+omarchy plugin add https://github.com/agusmoura/omarchy-sony-headphones.git --enable
 ```
 
 ## What you get
@@ -44,16 +44,16 @@ the phone (or disconnect the phone) and the plugin takes over automatically.
 The same script the widget uses works from a terminal:
 
 ```sh
-~/.config/omarchy/plugins/PLACEHOLDER.sony-headphones/sony-headphonesctl status
-~/.config/omarchy/plugins/PLACEHOLDER.sony-headphones/sony-headphonesctl noise anc
-~/.config/omarchy/plugins/PLACEHOLDER.sony-headphones/sony-headphonesctl --help
+~/.config/omarchy/plugins/io.github.agusmoura.sony-headphones/sony-headphonesctl status
+~/.config/omarchy/plugins/io.github.agusmoura.sony-headphones/sony-headphonesctl noise anc
+~/.config/omarchy/plugins/io.github.agusmoura.sony-headphones/sony-headphonesctl --help
 ```
 
 Hyprland keybindings can go through the shell IPC instead:
 
 ```lua
-o.bind("SUPER SHIFT", "N", "omarchy-shell PLACEHOLDER.sony-headphones cycleNoise")
-o.bind("SUPER SHIFT", "H", "omarchy-shell PLACEHOLDER.sony-headphones toggle")
+o.bind("SUPER SHIFT", "N", "omarchy-shell io.github.agusmoura.sony-headphones cycleNoise")
+o.bind("SUPER SHIFT", "H", "omarchy-shell io.github.agusmoura.sony-headphones toggle")
 ```
 
 Live state is published as JSON at

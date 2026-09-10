@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "id": "agus.sony-headphones",
+  "id": "io.github.agusmoura.sony-headphones",
   "name": "Sony Headphones",
   "version": "0.3.0",
   "author": "Agus (frontend based on work by Vyom Jain)",

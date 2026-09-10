@@ -5,7 +5,7 @@ import "Model.js" as Model
 
 BarWidget {
   id: root
-  moduleName: "agus.sony-headphones"
+  moduleName: "io.github.agusmoura.sony-headphones"
 
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
   readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
@@ -41,9 +41,9 @@ BarWidget {
     settings: root.settings
   }
 
-  // omarchy-shell agus.sony-headphones toggle|open|close|cycleNoise|noise anc
+  // omarchy-shell io.github.agusmoura.sony-headphones toggle|open|close|cycleNoise|noise anc
   IpcHandler {
-    target: "agus.sony-headphones"
+    target: "io.github.agusmoura.sony-headphones"
     function toggle(): void { root.toggle() }
     function open(): void { root.open() }
     function close(): void { root.close() }

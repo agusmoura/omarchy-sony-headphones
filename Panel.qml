@@ -16,7 +16,7 @@ import "Model.js" as Model
 // scrolling the panel never changes a setting.
 Panel {
   id: root
-  moduleName: "agus.sony-headphones"
+  moduleName: "io.github.agusmoura.sony-headphones"
   manageIpc: false
 
   property var anchorItem: null
