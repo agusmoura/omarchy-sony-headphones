@@ -10,6 +10,10 @@ BarWidget {
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
   readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
   readonly property bool hideWhenDisconnected: setting("hideWhenDisconnected", false) === true
+  readonly property var mainBattery: sony.status.battery.main
+  // Low battery paints the icon in the theme's urgent colour, like omarchy.power does.
+  readonly property bool batteryLow: sony.connected && mainBattery.present
+    && mainBattery.level >= 0 && mainBattery.level <= 20 && mainBattery.charging !== "yes"
 
   // Cycle NC -> Ambient -> Off -> NC, like the button on the headphones.
   function cycleNoise() {
@@ -68,6 +72,7 @@ BarWidget {
     bar: root.bar
     text: Model.HEADPHONES_ICON
     opacity: sony.connected ? 1.0 : 0.48
+    active: root.batteryLow
     tooltipText: sony.connected
       ? Model.deviceTitle(sony.status) + " · " + Model.levelText(Model.bestBattery(sony.status))
         + " · " + Model.noiseLabel(sony.noiseMode)
