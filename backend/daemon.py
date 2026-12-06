@@ -15,6 +15,9 @@ import features as F
 log = logging.getLogger("sony.daemon")
 
 VERSION = "0.3.0"
+# Exit code when another daemon already holds the headphones. The plugin runs
+# one daemon per bar (one bar per monitor); the losers treat this as alive.
+EXIT_PEER = 3
 
 
 def state_dir():
@@ -197,7 +200,8 @@ class Daemon:
             try:
                 probe.connect(path)
                 probe.close()
-                sys.exit("another sony-headphonesd is already running")
+                print("another sony-headphonesd is already running", file=sys.stderr)
+                sys.exit(EXIT_PEER)
             except OSError:
                 os.unlink(path)
         srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -310,7 +314,14 @@ def main(argv):
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     bus = dbus.SystemBus()
     loop = GLib.MainLoop()
-    d = Daemon(bus, loop, os.environ.get("SONY_HEADPHONES_DEVICE"))
+    try:
+        d = Daemon(bus, loop, os.environ.get("SONY_HEADPHONES_DEVICE"))
+    except dbus.exceptions.DBusException as e:
+        # BlueZ allows one Profile1 per UUID: a running daemon already owns it.
+        if e.get_dbus_name() not in ("org.bluez.Error.NotPermitted", "org.bluez.Error.AlreadyExists"):
+            raise
+        print("another sony-headphonesd is already running", file=sys.stderr)
+        sys.exit(EXIT_PEER)
     d.serve()
     for sig in (2, 15):
         GLib.unix_signal_add(GLib.PRIORITY_HIGH, sig, lambda *_: (loop.quit(), False)[1])

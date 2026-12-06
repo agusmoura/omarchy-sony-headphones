@@ -27,7 +27,7 @@ Item {
   readonly property bool busy: commandProcess.running
   // A status file can outlive a crashed daemon; never trust it while the
   // daemon we manage is not running.
-  readonly property bool daemonAlive: !manageDaemon || daemonProcess.running
+  readonly property bool daemonAlive: !manageDaemon || daemonProcess.running || _peerDaemon
   readonly property bool connected: status.connected && daemonAlive
   readonly property string noiseMode: _pendingField === "noiseMode" ? _pendingValue : status.noise.mode
   readonly property int ambientLevel: _pendingField === "ambientLevel" ? _pendingValue : status.noise.ambientLevel
@@ -205,6 +205,9 @@ Item {
   // unloads. If it exits (crash, or another instance already owns the
   // socket) we retry with a growing delay instead of spinning.
   property int _daemonRestarts: 0
+  // Another bar (one per monitor) already runs the daemon; ours exited with
+  // EXIT_PEER (3) and we read the shared status file instead.
+  property bool _peerDaemon: false
 
   Process {
     id: daemonProcess
@@ -217,8 +220,12 @@ Item {
     stderr: StdioCollector { id: daemonLog; waitForEnd: false }
     onExited: function(exitCode) {
       if (!root.manageDaemon) return
-      root._daemonRestarts += 1
-      daemonRestart.interval = Math.min(60000, 2000 * Math.pow(2, Math.min(root._daemonRestarts, 5)))
+      var peer = exitCode === 3
+      if (peer && !root._peerDaemon) console.info("sony-headphones: using the control service another bar started")
+      root._peerDaemon = peer
+      if (!peer) root._daemonRestarts += 1
+      // While a peer runs, retry often so this bar takes over soon if that bar goes away.
+      daemonRestart.interval = peer ? 10000 : Math.min(60000, 2000 * Math.pow(2, Math.min(root._daemonRestarts, 5)))
       daemonRestart.restart()
     }
   }

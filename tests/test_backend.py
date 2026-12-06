@@ -179,3 +179,31 @@ class CommandTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PeerDaemonTests(unittest.TestCase):
+    """A second daemon (another bar) must exit with EXIT_PEER, not crash."""
+
+    def _run_main(self, error_name):
+        import tempfile
+        from unittest import mock
+        import dbus
+        import daemon as D
+        err = dbus.exceptions.DBusException("UUID already registered", name=error_name)
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {"XDG_STATE_HOME": tmp}), \
+                mock.patch.object(D.dbus, "SystemBus"), \
+                mock.patch.object(D.dbus.mainloop.glib, "DBusGMainLoop"), \
+                mock.patch.object(D, "Daemon", side_effect=err):
+            D.main(["daemon"])
+
+    def test_profile_taken_exits_peer(self):
+        import daemon as D
+        with self.assertRaises(SystemExit) as cm:
+            self._run_main("org.bluez.Error.NotPermitted")
+        self.assertEqual(cm.exception.code, D.EXIT_PEER)
+
+    def test_other_dbus_error_still_raises(self):
+        import dbus
+        with self.assertRaises(dbus.exceptions.DBusException):
+            self._run_main("org.bluez.Error.Failed")
